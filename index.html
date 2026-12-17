@@ -117,7 +117,8 @@ h2{font-weight:900;font-size:21px;margin:0}
 #list svg{width:32px;height:32px;flex:none}
 #list .x{flex:none;width:38px;font-size:20px;line-height:1;color:var(--mute);border-radius:999px}
 #list .off{background:transparent;border-style:dashed}.off .t{text-decoration:line-through;color:var(--mute)}.off svg{opacity:.45}
-#list .hit{background:#ffc21f;color:#3a1230}.hit .x{color:#3a1230!important}
+#list .hit{background:#ffc21f;color:#3a1230}.hit .x,.hit .t{color:#3a1230!important}#list .hit svg{opacity:1}
+#list.many{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px 6px}#list.many li{justify-content:space-between}#list.many .t{flex:1;gap:3px;padding:2px 0 2px 5px;font-size:14px;white-space:nowrap}#list.many svg{width:20px;height:20px}#list.many .x{width:22px;padding:0;font-size:18px}
 .note{margin:0;font-size:14px;color:var(--mute)}
 .pill{min-height:44px;padding:0 14px;border:2px solid var(--line);border-radius:999px;background:none;font-weight:700}
 .link{min-height:44px;padding:0 6px;border:0;background:none;font-weight:700;text-decoration:underline;text-underline-offset:4px}
@@ -134,7 +135,7 @@ hr{width:100%;border:0;border-top:2px dashed var(--mute);opacity:.5;margin:0}
 <div class="row sp"><h2>選項 <span id="cnt"></span></h2><button class="link" id="clr" type="button">全部清空</button></div>
 <form id="f"><label class="sr" for="new">新增選項</label><input id="new" autocomplete="off" enterkeyhint="done" placeholder="例如：火鍋、拉麵、壽司"><button>加入</button></form>
 <ul id="list"></ul>
-<p class="note" id="tip">一次貼一整串也行，用頓號、逗號或換行分開。點選項可以先讓它休息。</p>
+<p class="note" id="tip">一次貼一整串也行，用頓號、逗號或換行分開。打「1-30號」會自動變成 30 個號碼。點選項可以先讓它休息。</p>
 <div class="row" id="pre" aria-label="範本"></div>
 <hr>
 <div class="row" style="column-gap:22px"><label class="sw"><input type="checkbox" id="rm">抽到的先拿掉</label><label class="sw"><input type="checkbox" id="snd">音效</label></div>
@@ -170,8 +171,10 @@ P('M9 34C5 22 14 8 28 10c8-6 22-2 24 8 9 6 8 20 0 26-2 12-18 16-26 10-12 2-18-10
 const svg=(k,n=64)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${n}" height="${n}" aria-hidden="true"><g fill="none" stroke="#3a1230" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">${art[k%art.length]}</g></svg>`;
 const uri=art.map((_,k)=>'data:image/svg+xml,'+encodeURIComponent(svg(k,256)));
 /* 狀態 */
-const sets={'吃什麼':'火鍋、拉麵、滷肉飯、水餃、壽司、鹹酥雞','喝什麼':'珍珠奶茶、拿鐵、檸檬紅茶、豆漿、白開水','週末做什麼':'看電影、爬山、逛夜市、在家補眠、約朋友吃飯','要不要':'要、不要、明天再說'};
-const cut=s=>s.split(/[、,，;；\n\t]+/).map(x=>x.trim().slice(0,30)).filter(Boolean);
+const sets={'抽號碼 1–26':'1-26號','吃什麼':'火鍋、拉麵、滷肉飯、水餃、壽司、鹹酥雞','喝什麼':'珍珠奶茶、拿鐵、檸檬紅茶、豆漿、白開水','週末做什麼':'看電影、爬山、逛夜市、在家補眠、約朋友吃飯','要不要':'要、不要、明天再說'};
+/* 「1-26號」會展開成 1號、2號…26號 */
+const span=x=>{const m=x.match(/^(\d{1,4})\s*[-–~～到至]\s*(\d{1,4})\s*(號?)$/);if(!m)return[x.slice(0,30)];const a=+m[1],b=+m[2];return Array.from({length:Math.min(Math.abs(b-a),99)+1},(_,i)=>(a+(b<a?-i:i))+m[3])};
+const cut=s=>s.split(/[、,，;；\n\t]+/).map(x=>x.trim()).filter(Boolean).flatMap(span);
 let S={o:[],rm:false,snd:true,h:[],n:1},cur=0,busy=false,dirty=true,win=null,undo=null,tt=0,asked='';
 const mk=t=>{const u=new Set(S.o.map(o=>o.s));let s=art.findIndex((_,i)=>!u.has(i));if(s<0)s=S.n%art.length;const o={i:S.n++,t,s,off:false};S.o.push(o);return o};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
@@ -181,6 +184,7 @@ function render(){
   const a=live().length,n=S.o.length;
   $('cnt').textContent=n?(a<n?`${a} / ${n} 個`:`${n} 個`):'';
   $('plate').textContent=a?`${a} 個選項待命中`:n?'都抽完了':'肚子空空的';
+  $('list').className=n>12&&S.o.every(o=>[...o.t].length<4)?'many':'';
   $('list').replaceChildren(...S.o.map(o=>{
     const li=el('li',(o.off?'off ':'')+(win&&win.i===o.i&&!busy?'hit':'')),t=el('button','t'),x=el('button','x','×');
     t.type=x.type='button';t.innerHTML=svg(o.s);t.append(el('span','',o.t));t.setAttribute('aria-pressed',!o.off);t.title=o.off?'點一下放回去':'點一下先休息';
